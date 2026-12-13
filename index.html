@@ -1,0 +1,1254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IdeaSync Live — Real-Time Idea Room & Whiteboard</title>
+  <!-- Load Tailwind CSS for responsive, modern styling -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Load Inter font for clean readability -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- Load Lucide Icons for crisp UI icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+      overflow-x: hidden;
+    }
+    /* Custom scrollbar for smooth chat and sticky board scrolling */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+    /* Sticky note subtle paper shadow and hover lift */
+    .sticky-card {
+      transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease;
+    }
+    .sticky-card:hover {
+      transform: translateY(-3px) rotate(0.4deg);
+      box-shadow: 0 12px 24px -8px rgba(15, 23, 42, 0.12);
+    }
+    /* Canvas cursor styling */
+    #collabCanvas {
+      touch-action: none;
+      cursor: crosshair;
+      background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+    /* Toast notification animation */
+    @keyframes slideUpFade {
+      from { opacity: 0; transform: translateY(14px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .toast-enter {
+      animation: slideUpFade 0.25s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-slate-50 text-slate-900">
+
+  <!-- Toast Notification Container (Replaces browser alerts) -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Join / Profile Setup Modal (Shown on first load so user sets their name & room) -->
+  <div id="joinModal" class="fixed inset-0 z-40 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 sm:p-8 border border-slate-200">
+      <div class="flex items-center gap-3 mb-4">
+        <div class="w-11 h-11 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-md shadow-indigo-200">
+          <i data-lucide="sparkles" class="w-6 h-6"></i>
+        </div>
+        <div>
+          <h1 class="text-xl font-bold text-slate-900">IdeaSync Live</h1>
+          <p class="text-xs text-slate-500">Real-Time Meeting, Whiteboard & Sticky Notes</p>
+        </div>
+      </div>
+
+      <p class="text-sm text-slate-600 mb-5">
+        Enter your name to join the live collaborative room. Share the invite link inside so friends can brainstorm with you in real time!
+      </p>
+
+      <form id="joinForm" class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Your Display Name</label>
+          <input
+            type="text"
+            id="usernameInput"
+            required
+            maxlength="24"
+            placeholder="e.g., Priyanshu, Srijan..."
+            class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm font-medium"
+          />
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Room Code</label>
+          <div class="flex gap-2">
+            <input
+              type="text"
+              id="roomCodeInput"
+              required
+              maxlength="20"
+              placeholder="e.g., bright-ideas"
+              class="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm font-mono font-semibold text-indigo-700"
+            />
+            <button
+              type="button"
+              id="randomRoomBtn"
+              title="Generate New Random Room"
+              class="px-3.5 py-2.5 rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition"
+            >
+              New
+            </button>
+          </div>
+          <p class="text-[11px] text-slate-400 mt-1">Anyone with this exact Room Code or Invite Link joins the same live board.</p>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Pick Your Avatar Color</label>
+          <div id="avatarColorPicker" class="flex gap-2.5">
+            <button type="button" data-color="#4f46e5" class="color-dot w-8 h-8 rounded-full bg-indigo-600 ring-2 ring-offset-2 ring-indigo-600 transition"></button>
+            <button type="button" data-color="#ec4899" class="color-dot w-8 h-8 rounded-full bg-pink-500 transition"></button>
+            <button type="button" data-color="#10b981" class="color-dot w-8 h-8 rounded-full bg-emerald-500 transition"></button>
+            <button type="button" data-color="#f59e0b" class="color-dot w-8 h-8 rounded-full bg-amber-500 transition"></button>
+            <button type="button" data-color="#06b6d4" class="color-dot w-8 h-8 rounded-full bg-cyan-500 transition"></button>
+            <button type="button" data-color="#8b5cf6" class="color-dot w-8 h-8 rounded-full bg-violet-500 transition"></button>
+          </div>
+        </div>
+
+        <button
+          type="submit"
+          class="w-full py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-semibold text-sm shadow-lg shadow-indigo-200 transition flex items-center justify-center gap-2 mt-2"
+        >
+          <span>Enter Live Room</span>
+          <i data-lucide="arrow-right" class="w-4 h-4"></i>
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Top Navigation Bar -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <!-- Brand & Room Badge -->
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+          <i data-lucide="lightbulb" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <span class="font-bold text-slate-900 tracking-tight truncate">IdeaSync Live</span>
+            <span id="connectionStatus" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800">
+              <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
+              Connecting...
+            </span>
+          </div>
+          <div class="flex items-center gap-1.5 text-xs text-slate-500">
+            <span>Room:</span>
+            <code id="headerRoomCode" class="font-mono font-semibold text-indigo-600 bg-indigo-50 px-1.5 py-0.2 rounded">---</code>
+          </div>
+        </div>
+      </div>
+
+      <!-- Active Online Users Pill Strip -->
+      <div class="hidden md:flex items-center gap-2 bg-slate-100 px-3 py-1.5 rounded-full border border-slate-200">
+        <span class="text-xs font-medium text-slate-500 mr-1">Online:</span>
+        <div id="onlineAvatars" class="flex items-center -space-x-1.5"></div>
+        <span id="onlineCountLabel" class="text-xs font-semibold text-slate-700 ml-2">1 active</span>
+      </div>
+
+      <!-- Action Buttons: Invite Friends & Live Video Call -->
+      <div class="flex items-center gap-2 shrink-0">
+        <button
+          id="toggleCallBtn"
+          class="px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition"
+        >
+          <i data-lucide="video" class="w-4 h-4 text-emerald-600"></i>
+          <span class="hidden sm:inline">Video Huddle</span>
+        </button>
+
+        <button
+          id="inviteBtn"
+          class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold shadow-sm shadow-indigo-200 flex items-center gap-1.5 transition"
+        >
+          <i data-lucide="user-plus" class="w-4 h-4"></i>
+          <span>Invite Others</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Invite Modal (Shows shareable room URL + 1-click copy + WhatsApp/Social quick share) -->
+  <div id="inviteModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 border border-slate-200">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+          <i data-lucide="share-2" class="w-5 h-5 text-indigo-600"></i>
+          Invite Friends to Room
+        </h2>
+        <button id="closeInviteModal" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <p class="text-sm text-slate-600 mb-4">
+        Share this direct room link with your friends. When they open it, they will automatically join <strong id="modalRoomName" class="text-indigo-600"></strong> and see your notes & whiteboard live!
+      </p>
+
+      <div class="flex items-center gap-2 p-2 rounded-xl bg-slate-100 border border-slate-200 mb-4">
+        <input
+          type="text"
+          id="shareLinkInput"
+          readonly
+          class="bg-transparent text-xs font-mono text-slate-700 w-full focus:outline-none px-2"
+        />
+        <button
+          id="copyLinkBtn"
+          class="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shrink-0 transition flex items-center gap-1.5"
+        >
+          <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+          <span>Copy Link</span>
+        </button>
+      </div>
+
+      <div class="flex items-center justify-between text-xs text-slate-500 pt-2 border-t border-slate-100">
+        <span>Your User ID: <code id="displayUserId" class="font-mono text-slate-700">---</code></span>
+        <button id="switchRoomBtn" class="text-indigo-600 font-semibold hover:underline">Switch Room</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Optional Live Video/Audio Huddle Drawer (Powered by Jitsi Meet for instant zero-config voice/video) -->
+  <section id="videoHuddleSection" class="hidden bg-slate-900 border-b border-slate-800">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4">
+      <div class="flex items-center justify-between mb-3">
+        <div class="flex items-center gap-2 text-white">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
+          <h3 class="text-sm font-semibold">Live Voice & Video Meeting Room</h3>
+          <span class="text-xs text-slate-400 hidden sm:inline">(Audio/Video synced with everyone in this room)</span>
+        </div>
+        <button id="closeCallBtn" class="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold">
+          Leave Call
+        </button>
+      </div>
+      <div id="jitsiContainer" class="w-full h-72 sm:h-96 rounded-xl overflow-hidden bg-slate-800 border border-slate-700"></div>
+    </div>
+  </section>
+
+  <!-- Main Workspace Area -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+    <!-- Left/Center Workspace (8 Columns on Desktop): Tabs for Bright Ideas Board & Live Whiteboard -->
+    <div class="lg:col-span-8 flex flex-col gap-5">
+
+      <!-- Mode Switcher Bar -->
+      <div class="bg-white p-1.5 rounded-2xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5">
+          <button
+            id="tabIdeasBtn"
+            class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold flex items-center gap-2 transition shadow-xs"
+          >
+            <i data-lucide="sticky-note" class="w-4 h-4"></i>
+            <span>Bright Ideas & Notes</span>
+            <span id="ideaCountBadge" class="px-1.5 py-0.2 rounded-full text-xs bg-indigo-500 text-white">0</span>
+          </button>
+
+          <button
+            id="tabBoardBtn"
+            class="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 text-sm font-semibold flex items-center gap-2 transition"
+          >
+            <i data-lucide="pen-tool" class="w-4 h-4"></i>
+            <span>Live Sketch Canvas</span>
+          </button>
+        </div>
+
+        <!-- Mobile Active Members Counter -->
+        <div class="flex md:hidden items-center gap-1.5 px-3 py-1 rounded-xl bg-slate-100 text-xs font-semibold text-slate-700">
+          <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+          <span id="mobileOnlineCount">1 online</span>
+        </div>
+      </div>
+
+      <!-- VIEW 1: Bright Ideas & Fun Sticky Notes Board -->
+      <div id="ideasView" class="space-y-5">
+        <!-- New Idea Composer Card -->
+        <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-xs">
+          <form id="newIdeaForm" class="space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold uppercase tracking-wider text-indigo-600 flex items-center gap-1.5">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                Drop a Bright Idea or Fun Note
+              </span>
+              <!-- Note Color Selector -->
+              <div class="flex items-center gap-1.5" id="noteColorSelector">
+                <button type="button" data-bg="bg-amber-50 border-amber-200" class="note-swatch w-5 h-5 rounded-full bg-amber-300 ring-2 ring-offset-1 ring-slate-400" title="Sunny Yellow"></button>
+                <button type="button" data-bg="bg-sky-50 border-sky-200" class="note-swatch w-5 h-5 rounded-full bg-sky-300" title="Sky Blue"></button>
+                <button type="button" data-bg="bg-emerald-50 border-emerald-200" class="note-swatch w-5 h-5 rounded-full bg-emerald-300" title="Mint Green"></button>
+                <button type="button" data-bg="bg-rose-50 border-rose-200" class="note-swatch w-5 h-5 rounded-full bg-rose-300" title="Coral Pink"></button>
+                <button type="button" data-bg="bg-purple-50 border-purple-200" class="note-swatch w-5 h-5 rounded-full bg-purple-300" title="Lavender"></button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <input
+                type="text"
+                id="ideaTitleInput"
+                maxlength="60"
+                required
+                placeholder="Idea headline (e.g., Weekend Hackathon!)"
+                class="sm:col-span-2 px-3.5 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm font-medium"
+              />
+              <select
+                id="ideaTagInput"
+                class="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm font-medium text-slate-700"
+              >
+                <option value="💡 Bright Idea">💡 Bright Idea</option>
+                <option value="😂 Fun Note">😂 Fun Note</option>
+                <option value="🚀 Project Plan">🚀 Project Plan</option>
+                <option value="🎯 Action Item">🎯 Action Item</option>
+              </select>
+            </div>
+
+            <textarea
+              id="ideaBodyInput"
+              rows="2"
+              maxlength="320"
+              required
+              placeholder="Write your thoughts, links, or fun notes for everyone in the room..."
+              class="w-full px-3.5 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm resize-none"
+            ></textarea>
+
+            <div class="flex items-center justify-between pt-1">
+              <span class="text-[11px] text-slate-400">Syncs instantly to everyone in this room</span>
+              <button
+                type="submit"
+                class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm transition flex items-center gap-1.5"
+              >
+                <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                <span>Post Sticky Note</span>
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Sticky Notes Grid -->
+        <div id="ideasGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <!-- Populated dynamically via real-time sync -->
+        </div>
+
+        <!-- Empty State when no ideas exist yet -->
+        <div id="emptyIdeasState" class="hidden bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center">
+          <div class="w-12 h-12 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center mx-auto mb-3">
+            <i data-lucide="lightbulb" class="w-6 h-6"></i>
+          </div>
+          <h3 class="text-base font-bold text-slate-800 mb-1">No bright ideas posted yet!</h3>
+          <p class="text-sm text-slate-500 max-w-sm mx-auto">
+            Be the first to post a sticky note above, or click <strong>Invite Others</strong> to bring your friends into this room.
+          </p>
+        </div>
+      </div>
+
+      <!-- VIEW 2: Collaborative Real-Time Sketch Canvas -->
+      <div id="boardView" class="hidden bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden flex flex-col">
+        <!-- Canvas Toolbar -->
+        <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-semibold text-slate-500 mr-1">Brush:</span>
+            <button type="button" data-stroke="#0f172a" class="brush-color w-6 h-6 rounded-full bg-slate-900 ring-2 ring-offset-1 ring-indigo-500"></button>
+            <button type="button" data-stroke="#4f46e5" class="brush-color w-6 h-6 rounded-full bg-indigo-600"></button>
+            <button type="button" data-stroke="#e11d48" class="brush-color w-6 h-6 rounded-full bg-rose-600"></button>
+            <button type="button" data-stroke="#059669" class="brush-color w-6 h-6 rounded-full bg-emerald-600"></button>
+            <button type="button" data-stroke="#d97706" class="brush-color w-6 h-6 rounded-full bg-amber-600"></button>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <label class="text-xs font-semibold text-slate-500 flex items-center gap-1.5">
+              <span>Size</span>
+              <input id="brushSizeInput" type="range" min="2" max="14" value="4" class="w-20 accent-indigo-600" />
+            </label>
+            <button
+              id="clearCanvasBtn"
+              class="px-3 py-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold flex items-center gap-1 transition"
+            >
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              <span>Clear Board</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Responsive HTML5 Drawing Canvas -->
+        <div id="canvasWrapper" class="relative w-full h-[420px] sm:h-[480px] bg-white">
+          <canvas id="collabCanvas" class="w-full h-full block"></canvas>
+          <div class="absolute bottom-3 left-3 px-2.5 py-1 rounded-lg bg-white/90 backdrop-blur-xs border border-slate-200 text-[11px] text-slate-500 pointer-events-none">
+            Draw with mouse or touch — strokes sync live with everyone in the room
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Right Sidebar (4 Columns on Desktop): Room Members & Live Meeting Chat -->
+    <aside class="lg:col-span-4 flex flex-col gap-5">
+
+      <!-- Room Participants Card -->
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+            <i data-lucide="users" class="w-4 h-4 text-indigo-600"></i>
+            <span>People in Room</span>
+          </h2>
+          <button id="sidebarInviteBtn" class="text-xs font-semibold text-indigo-600 hover:underline">
+            + Invite
+          </button>
+        </div>
+        <div id="participantsList" class="flex flex-wrap gap-2">
+          <!-- Active users rendered here -->
+        </div>
+      </div>
+
+      <!-- Live Room Chat Box -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs flex flex-col h-[430px] lg:h-[490px]">
+        <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+          <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+            <i data-lucide="message-circle" class="w-4 h-4 text-indigo-600"></i>
+            <span>Live Room Chat</span>
+          </h2>
+          <span class="text-[11px] font-medium text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">Real-time</span>
+        </div>
+
+        <!-- Chat Messages Stream -->
+        <div id="chatMessages" class="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/50">
+          <!-- Messages injected here -->
+        </div>
+
+        <!-- Quick Emoji Reaction Bar -->
+        <div class="px-3 py-1.5 border-t border-slate-100 bg-white flex items-center gap-1.5 overflow-x-auto">
+          <span class="text-[11px] text-slate-400 mr-1">Quick:</span>
+          <button type="button" class="quick-emoji px-2 py-0.5 rounded-md hover:bg-slate-100 text-sm transition">💡</button>
+          <button type="button" class="quick-emoji px-2 py-0.5 rounded-md hover:bg-slate-100 text-sm transition">🔥</button>
+          <button type="button" class="quick-emoji px-2 py-0.5 rounded-md hover:bg-slate-100 text-sm transition">😂</button>
+          <button type="button" class="quick-emoji px-2 py-0.5 rounded-md hover:bg-slate-100 text-sm transition">👏</button>
+          <button type="button" class="quick-emoji px-2 py-0.5 rounded-md hover:bg-slate-100 text-sm transition">🚀</button>
+        </div>
+
+        <!-- Chat Input Form -->
+        <form id="chatForm" class="p-3 border-t border-slate-200 bg-white flex gap-2 rounded-b-2xl">
+          <input
+            type="text"
+            id="chatInput"
+            maxlength="240"
+            required
+            placeholder="Type a message..."
+            class="flex-1 px-3.5 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm"
+          />
+          <button
+            type="submit"
+            class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm transition flex items-center justify-center"
+            title="Send Message"
+          >
+            <i data-lucide="send" class="w-4 h-4"></i>
+          </button>
+        </form>
+      </div>
+
+    </aside>
+  </main>
+
+  <!-- Firebase SDKs & Real-Time Collaboration Logic -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore,
+      collection,
+      doc,
+      addDoc,
+      setDoc,
+      updateDoc,
+      deleteDoc,
+      onSnapshot,
+      getDocs
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // Initialize Lucide icons
+    lucide.createIcons();
+
+    // ---------------------------------------------------------
+    // 1. UI Helper: Custom Toast Notifications (No alert() used)
+    // ---------------------------------------------------------
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      const bgColors = {
+        info: 'bg-slate-900 text-white',
+        success: 'bg-emerald-600 text-white',
+        warning: 'bg-amber-600 text-white'
+      };
+      toast.className = `toast-enter pointer-events-auto px-4 py-2.5 rounded-xl shadow-lg text-xs sm:text-sm font-medium flex items-center gap-2 ${bgColors[type] || bgColors.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => toast.remove(), 260);
+      }, 3200);
+    }
+
+    // ---------------------------------------------------------
+    // 2. Room & User State Initialization
+    // ---------------------------------------------------------
+    const urlParams = new URLSearchParams(window.location.search);
+    const initialRoomFromUrl = urlParams.get('room');
+
+    function generateRoomSlug() {
+      const adjectives = ['bright', 'cosmic', 'sunny', 'clever', 'neon', 'epic'];
+      const nouns = ['ideas', 'spark', 'studio', 'lab', 'crew', 'hub'];
+      const adj = adjectives[Math.floor(Math.random() * adjectives.length)];
+      const noun = nouns[Math.floor(Math.random() * nouns.length)];
+      const num = Math.floor(100 + Math.random() * 900);
+      return `${adj}-${noun}-${num}`;
+    }
+
+    const state = {
+      userId: null,
+      userName: '',
+      userColor: '#4f46e5',
+      roomCode: (initialRoomFromUrl || 'bright-ideas-101').toLowerCase().replace(/[^a-z0-9-]/g, ''),
+      selectedNoteBg: 'bg-amber-50 border-amber-200',
+      brushColor: '#0f172a',
+      brushSize: 4,
+      isFirebaseReady: false,
+      unsubscribers: []
+    };
+
+    // Pre-fill room code input in modal
+    const roomCodeInput = document.getElementById('roomCodeInput');
+    roomCodeInput.value = state.roomCode;
+
+    document.getElementById('randomRoomBtn').addEventListener('click', () => {
+      roomCodeInput.value = generateRoomSlug();
+    });
+
+    // Avatar color picker logic
+    document.querySelectorAll('.color-dot').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.color-dot').forEach(b => b.classList.remove('ring-2', 'ring-offset-2', 'ring-indigo-600'));
+        btn.classList.add('ring-2', 'ring-offset-2', 'ring-indigo-600');
+        state.userColor = btn.dataset.color;
+      });
+    });
+
+    // ---------------------------------------------------------
+    // 3. Firebase Initialization & Authentication
+    // ---------------------------------------------------------
+    let db = null;
+    let auth = null;
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'ideas-collab-live';
+
+    async function initCloudBackend() {
+      try {
+        if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+          const firebaseConfig = JSON.parse(__firebase_config);
+          const app = initializeApp(firebaseConfig);
+          auth = getAuth(app);
+          db = getFirestore(app);
+
+          // Authenticate BEFORE running any Firestore operations
+          if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+            await signInWithCustomToken(auth, __initial_auth_token);
+          } else {
+            await signInAnonymously(auth);
+          }
+
+          state.userId = auth.currentUser?.uid || crypto.randomUUID();
+          state.isFirebaseReady = true;
+          updateConnectionBadge(true);
+        } else {
+          // Graceful fallback if opened locally without injected Firebase config
+          state.userId = crypto.randomUUID();
+          state.isFirebaseReady = false;
+          updateConnectionBadge(false);
+        }
+      } catch (err) {
+        console.error('Backend initialization error:', err);
+        state.userId = crypto.randomUUID();
+        state.isFirebaseReady = false;
+        updateConnectionBadge(false);
+      }
+      document.getElementById('displayUserId').textContent = state.userId;
+    }
+
+    function updateConnectionBadge(isLive) {
+      const badge = document.getElementById('connectionStatus');
+      if (isLive) {
+        badge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800';
+        badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Live Sync';
+      } else {
+        badge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800';
+        badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> Demo Mode';
+      }
+    }
+
+    // Start authentication immediately
+    const authPromise = initCloudBackend();
+
+    // ---------------------------------------------------------
+    // 4. Join Room Workflow & URL Sync
+    // ---------------------------------------------------------
+    function buildShareableRoomUrl(roomCode) {
+      try {
+        const url = new URL(window.location.href);
+        // If running inside a blob: preview iframe, build a clean fallback URL
+        if (url.protocol === 'blob:') {
+          return `https://priyanshu-867.github.io/whiteboardOnline/?room=${encodeURIComponent(roomCode)}`;
+        }
+        url.searchParams.set('room', roomCode);
+        return url.toString();
+      } catch (_) {
+        return `https://priyanshu-867.github.io/whiteboardOnline/?room=${encodeURIComponent(roomCode)}`;
+      }
+    }
+
+    document.getElementById('joinForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const rawName = document.getElementById('usernameInput').value.trim();
+      const rawRoom = document.getElementById('roomCodeInput').value.trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
+
+      if (!rawName || !rawRoom) return;
+
+      state.userName = rawName;
+      state.roomCode = rawRoom;
+
+      const shareUrl = buildShareableRoomUrl(state.roomCode);
+
+      // Safely update browser URL when hosted on standard http/https (skips blob: iframes)
+      try {
+        if (window.location.protocol.startsWith('http')) {
+          window.history.replaceState({}, '', shareUrl);
+        }
+      } catch (err) {
+        console.warn('History replaceState skipped in sandboxed preview:', err);
+      }
+
+      document.getElementById('headerRoomCode').textContent = state.roomCode;
+      document.getElementById('modalRoomName').textContent = state.roomCode;
+      document.getElementById('shareLinkInput').value = shareUrl;
+
+      document.getElementById('joinModal').classList.add('hidden');
+      resizeCanvas();
+
+      await authPromise;
+      startRoomSync();
+      showToast(`Joined room "${state.roomCode}" as ${state.userName}!`, 'success');
+    });
+
+    // ---------------------------------------------------------
+    // 5. Real-Time Firestore Listeners (Notes, Chat, Presence, Strokes)
+    // ---------------------------------------------------------
+    // Local fallback stores when running in offline/demo mode
+    const localDemoData = {
+      ideas: [
+        {
+          id: 'welcome-1',
+          title: 'Welcome to IdeaSync Live! 🚀',
+          tag: '💡 Bright Idea',
+          body: 'Click "Invite Others" at the top right, copy the room link, and send it to your friends so everyone can post notes and draw together live!',
+          authorName: 'IdeaSync Bot',
+          authorColor: '#4f46e5',
+          bgClass: 'bg-amber-50 border-amber-200',
+          likes: 3,
+          createdAt: Date.now()
+        }
+      ],
+      messages: [
+        {
+          id: 'msg-1',
+          text: 'Room is live! Share your brightest ideas here.',
+          authorName: 'IdeaSync Bot',
+          authorColor: '#4f46e5',
+          createdAt: Date.now()
+        }
+      ],
+      strokes: []
+    };
+
+    function clearSubscriptions() {
+      state.unsubscribers.forEach(unsub => {
+        try { unsub(); } catch (_) {}
+      });
+      state.unsubscribers = [];
+    }
+
+    async function startRoomSync() {
+      clearSubscriptions();
+
+      if (!state.isFirebaseReady || !db || !state.userId) {
+        // Render local demo state if cloud DB isn't attached
+        renderIdeas(localDemoData.ideas);
+        renderChat(localDemoData.messages);
+        renderParticipants([{
+          userId: state.userId,
+          userName: state.userName,
+          userColor: state.userColor,
+          lastSeen: Date.now()
+        }]);
+        return;
+      }
+
+      // Strict path rule: /artifacts/{appId}/public/data/{collectionName}
+      const roomPrefix = `room_${state.roomCode}`;
+      const ideasCol = collection(db, 'artifacts', appId, 'public', 'data', `${roomPrefix}_ideas`);
+      const chatCol = collection(db, 'artifacts', appId, 'public', 'data', `${roomPrefix}_chat`);
+      const presenceCol = collection(db, 'artifacts', appId, 'public', 'data', `${roomPrefix}_presence`);
+      const strokesCol = collection(db, 'artifacts', appId, 'public', 'data', `${roomPrefix}_strokes`);
+
+      // A. Register User Presence & Heartbeat
+      const myPresenceDoc = doc(db, 'artifacts', appId, 'public', 'data', `${roomPrefix}_presence`, state.userId);
+      const updatePresence = async () => {
+        if (!state.userId) return;
+        try {
+          await setDoc(myPresenceDoc, {
+            userId: state.userId,
+            userName: state.userName,
+            userColor: state.userColor,
+            lastSeen: Date.now()
+          });
+        } catch (err) {
+          console.error('Presence update error:', err);
+        }
+      };
+      await updatePresence();
+      const heartbeatInterval = setInterval(updatePresence, 20000);
+      state.unsubscribers.push(() => clearInterval(heartbeatInterval));
+
+      // B. Listen to Active Participants
+      const unsubPresence = onSnapshot(
+        presenceCol,
+        (snapshot) => {
+          const now = Date.now();
+          const activeUsers = [];
+          snapshot.forEach(docSnap => {
+            const data = docSnap.data();
+            // Consider active if seen within last 60 seconds
+            if (now - (data.lastSeen || 0) < 60000) {
+              activeUsers.push(data);
+            }
+          });
+          renderParticipants(activeUsers);
+        },
+        (error) => console.error('Presence listener error:', error)
+      );
+      state.unsubscribers.push(unsubPresence);
+
+      // C. Listen to Bright Ideas / Sticky Notes (Sort in JS memory per Rule 2)
+      const unsubIdeas = onSnapshot(
+        ideasCol,
+        (snapshot) => {
+          const ideas = [];
+          snapshot.forEach(docSnap => {
+            ideas.push({ id: docSnap.id, ...docSnap.data() });
+          });
+          ideas.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+          renderIdeas(ideas);
+        },
+        (error) => console.error('Ideas listener error:', error)
+      );
+      state.unsubscribers.push(unsubIdeas);
+
+      // D. Listen to Live Room Chat
+      const unsubChat = onSnapshot(
+        chatCol,
+        (snapshot) => {
+          const messages = [];
+          snapshot.forEach(docSnap => {
+            messages.push({ id: docSnap.id, ...docSnap.data() });
+          });
+          messages.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+          renderChat(messages);
+        },
+        (error) => console.error('Chat listener error:', error)
+      );
+      state.unsubscribers.push(unsubChat);
+
+      // E. Listen to Collaborative Canvas Strokes
+      const unsubStrokes = onSnapshot(
+        strokesCol,
+        (snapshot) => {
+          const strokes = [];
+          snapshot.forEach(docSnap => {
+            strokes.push({ id: docSnap.id, ...docSnap.data() });
+          });
+          strokes.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+          redrawAllStrokes(strokes);
+        },
+        (error) => console.error('Strokes listener error:', error)
+      );
+      state.unsubscribers.push(unsubStrokes);
+    }
+
+    // ---------------------------------------------------------
+    // 6. Sticky Notes & Bright Ideas Handlers
+    // ---------------------------------------------------------
+    document.querySelectorAll('.note-swatch').forEach(swatch => {
+      swatch.addEventListener('click', () => {
+        document.querySelectorAll('.note-swatch').forEach(s => s.classList.remove('ring-2', 'ring-offset-1', 'ring-slate-400'));
+        swatch.classList.add('ring-2', 'ring-offset-1', 'ring-slate-400');
+        state.selectedNoteBg = swatch.dataset.bg;
+      });
+    });
+
+    document.getElementById('newIdeaForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const titleInput = document.getElementById('ideaTitleInput');
+      const tagInput = document.getElementById('ideaTagInput');
+      const bodyInput = document.getElementById('ideaBodyInput');
+
+      const newNote = {
+        title: titleInput.value.trim(),
+        tag: tagInput.value,
+        body: bodyInput.value.trim(),
+        authorId: state.userId,
+        authorName: state.userName,
+        authorColor: state.userColor,
+        bgClass: state.selectedNoteBg,
+        likes: 1,
+        createdAt: Date.now()
+      };
+
+      titleInput.value = '';
+      bodyInput.value = '';
+
+      if (state.isFirebaseReady && db && state.userId) {
+        try {
+          const ideasCol = collection(db, 'artifacts', appId, 'public', 'data', `room_${state.roomCode}_ideas`);
+          await addDoc(ideasCol, newNote);
+        } catch (err) {
+          console.error('Error posting note:', err);
+          showToast('Could not save note. Check connection.', 'warning');
+        }
+      } else {
+        localDemoData.ideas.unshift({ id: crypto.randomUUID(), ...newNote });
+        renderIdeas(localDemoData.ideas);
+      }
+    });
+
+    function renderIdeas(ideas) {
+      const grid = document.getElementById('ideasGrid');
+      const emptyState = document.getElementById('emptyIdeasState');
+      const badge = document.getElementById('ideaCountBadge');
+
+      badge.textContent = ideas.length;
+      grid.innerHTML = '';
+
+      if (ideas.length === 0) {
+        emptyState.classList.remove('hidden');
+        return;
+      }
+      emptyState.classList.add('hidden');
+
+      ideas.forEach(idea => {
+        const card = document.createElement('div');
+        card.className = `sticky-card rounded-2xl p-4 border shadow-xs flex flex-col justify-between gap-3 ${idea.bgClass || 'bg-amber-50 border-amber-200'}`;
+
+        const timeStr = new Date(idea.createdAt || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+        card.innerHTML = `
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-white/80 text-slate-700 border border-black/5">
+                ${escapeHtml(idea.tag || '💡 Idea')}
+              </span>
+              <button data-delete-id="${idea.id}" class="delete-note-btn p-1 rounded-lg hover:bg-black/5 text-slate-400 hover:text-rose-600 transition" title="Remove note">
+                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+            <h3 class="font-bold text-slate-900 text-base leading-snug mb-1.5">${escapeHtml(idea.title)}</h3>
+            <p class="text-sm text-slate-700 whitespace-pre-wrap leading-relaxed">${escapeHtml(idea.body)}</p>
+          </div>
+
+          <div class="pt-2.5 border-t border-black/5 flex items-center justify-between">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="w-5 h-5 rounded-full text-[10px] font-bold text-white flex items-center justify-center shrink-0" style="background:${idea.authorColor || '#4f46e5'}">
+                ${escapeHtml((idea.authorName || '?')[0].toUpperCase())}
+              </span>
+              <span class="text-xs font-semibold text-slate-700 truncate">${escapeHtml(idea.authorName || 'Friend')}</span>
+              <span class="text-[10px] text-slate-400">• ${timeStr}</span>
+            </div>
+
+            <button data-like-id="${idea.id}" data-likes="${idea.likes || 0}" class="like-note-btn px-2.5 py-1 rounded-full bg-white hover:bg-indigo-50 border border-slate-200 text-xs font-bold text-slate-700 hover:text-indigo-600 flex items-center gap-1 transition">
+              <span>🔥</span>
+              <span>${idea.likes || 0}</span>
+            </button>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+
+      lucide.createIcons();
+
+      // Attach upvote & delete listeners
+      document.querySelectorAll('.like-note-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const id = btn.dataset.likeId;
+          const nextLikes = parseInt(btn.dataset.likes || '0', 10) + 1;
+          if (state.isFirebaseReady && db && state.userId) {
+            const noteDoc = doc(db, 'artifacts', appId, 'public', 'data', `room_${state.roomCode}_ideas`, id);
+            await updateDoc(noteDoc, { likes: nextLikes });
+          } else {
+            const target = localDemoData.ideas.find(i => i.id === id);
+            if (target) target.likes = nextLikes;
+            renderIdeas(localDemoData.ideas);
+          }
+        });
+      });
+
+      document.querySelectorAll('.delete-note-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const id = btn.dataset.deleteId;
+          if (state.isFirebaseReady && db && state.userId) {
+            const noteDoc = doc(db, 'artifacts', appId, 'public', 'data', `room_${state.roomCode}_ideas`, id);
+            await deleteDoc(noteDoc);
+          } else {
+            localDemoData.ideas = localDemoData.ideas.filter(i => i.id !== id);
+            renderIdeas(localDemoData.ideas);
+          }
+        });
+      });
+    }
+
+    // ---------------------------------------------------------
+    // 7. Live Room Chat & Quick Emoji Reactions
+    // ---------------------------------------------------------
+    async function sendChatMessage(text) {
+      if (!text.trim()) return;
+      const msgObj = {
+        text: text.trim(),
+        authorId: state.userId,
+        authorName: state.userName,
+        authorColor: state.userColor,
+        createdAt: Date.now()
+      };
+
+      if (state.isFirebaseReady && db && state.userId) {
+        const chatCol = collection(db, 'artifacts', appId, 'public', 'data', `room_${state.roomCode}_chat`);
+        await addDoc(chatCol, msgObj);
+      } else {
+        localDemoData.messages.push({ id: crypto.randomUUID(), ...msgObj });
+        renderChat(localDemoData.messages);
+      }
+    }
+
+    document.getElementById('chatForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const input = document.getElementById('chatInput');
+      const val = input.value;
+      input.value = '';
+      await sendChatMessage(val);
+    });
+
+    document.querySelectorAll('.quick-emoji').forEach(btn => {
+      btn.addEventListener('click', () => sendChatMessage(btn.textContent));
+    });
+
+    function renderChat(messages) {
+      const container = document.getElementById('chatMessages');
+      container.innerHTML = '';
+
+      messages.forEach(msg => {
+        const isMe = msg.authorId === state.userId;
+        const wrapper = document.createElement('div');
+        wrapper.className = `flex flex-col ${isMe ? 'items-end' : 'items-start'}`;
+
+        wrapper.innerHTML = `
+          <span class="text-[10px] font-semibold text-slate-400 mb-0.5 px-1">
+            ${isMe ? 'You' : escapeHtml(msg.authorName || 'Friend')}
+          </span>
+          <div class="max-w-[85%] px-3.5 py-2 rounded-2xl text-sm shadow-2xs ${
+            isMe
+              ? 'bg-indigo-600 text-white rounded-br-xs'
+              : 'bg-white border border-slate-200 text-slate-800 rounded-bl-xs'
+          }">
+            ${escapeHtml(msg.text)}
+          </div>
+        `;
+        container.appendChild(wrapper);
+      });
+
+      container.scrollTop = container.scrollHeight;
+    }
+
+    // ---------------------------------------------------------
+    // 8. Active Participants Rendering
+    // ---------------------------------------------------------
+    function renderParticipants(users) {
+      const list = document.getElementById('participantsList');
+      const headerAvatars = document.getElementById('onlineAvatars');
+      const countLabel = document.getElementById('onlineCountLabel');
+      const mobileCount = document.getElementById('mobileOnlineCount');
+
+      // Ensure current user is always visible in the UI
+      if (!users.some(u => u.userId === state.userId) && state.userName) {
+        users.unshift({
+          userId: state.userId,
+          userName: state.userName,
+          userColor: state.userColor
+        });
+      }
+
+      countLabel.textContent = `${users.length} active`;
+      mobileCount.textContent = `${users.length} online`;
+
+      list.innerHTML = '';
+      headerAvatars.innerHTML = '';
+
+      users.forEach(u => {
+        const initial = escapeHtml((u.userName || '?')[0].toUpperCase());
+        const color = u.userColor || '#4f46e5';
+
+        // Header stacked avatar
+        const av = document.createElement('div');
+        av.className = 'w-6 h-6 rounded-full text-[11px] font-bold text-white flex items-center justify-center ring-2 ring-white';
+        av.style.backgroundColor = color;
+        av.title = u.userName;
+        av.textContent = initial;
+        headerAvatars.appendChild(av);
+
+        // Sidebar participant pill
+        const pill = document.createElement('div');
+        pill.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-700';
+        pill.innerHTML = `
+          <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+          <span>${escapeHtml(u.userName)}${u.userId === state.userId ? ' (You)' : ''}</span>
+        `;
+        list.appendChild(pill);
+      });
+    }
+
+    // ---------------------------------------------------------
+    // 9. Real-Time Collaborative Sketch Canvas
+    // ---------------------------------------------------------
+    const canvas = document.getElementById('collabCanvas');
+    const ctx = canvas.getContext('2d');
+    let isDrawing = false;
+    let currentStrokePoints = [];
+    let cachedStrokes = [];
+
+    function resizeCanvas() {
+      const wrapper = document.getElementById('canvasWrapper');
+      if (!wrapper || wrapper.clientWidth === 0) return;
+      canvas.width = wrapper.clientWidth;
+      canvas.height = wrapper.clientHeight;
+      redrawAllStrokes(cachedStrokes);
+    }
+
+    window.addEventListener('resize', resizeCanvas);
+
+    function getPointerPos(e) {
+      const rect = canvas.getBoundingClientRect();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      // Store normalized coordinates (0..1) so drawings align across mobile and desktop screens
+      return {
+        x: (clientX - rect.left) / rect.width,
+        y: (clientY - rect.top) / rect.height
+      };
+    }
+
+    function drawStrokePath(stroke) {
+      if (!stroke.points || stroke.points.length < 2) return;
+      ctx.beginPath();
+      ctx.strokeStyle = stroke.color || '#0f172a';
+      ctx.lineWidth = stroke.size || 4;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      const first = stroke.points[0];
+      ctx.moveTo(first.x * canvas.width, first.y * canvas.height);
+      for (let i = 1; i < stroke.points.length; i++) {
+        const pt = stroke.points[i];
+        ctx.lineTo(pt.x * canvas.width, pt.y * canvas.height);
+      }
+      ctx.stroke();
+    }
+
+    function redrawAllStrokes(strokes) {
+      cachedStrokes = strokes;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      strokes.forEach(drawStrokePath);
+    }
+
+    function startDrawing(e) {
+      isDrawing = true;
+      currentStrokePoints = [getPointerPos(e)];
+    }
+
+    function moveDrawing(e) {
+      if (!isDrawing) return;
+      e.preventDefault();
+      const pt = getPointerPos(e);
+      currentStrokePoints.push(pt);
+      drawStrokePath({
+        color: state.brushColor,
+        size: state.brushSize,
+        points: currentStrokePoints.slice(-2)
+      });
+    }
+
+    async function endDrawing() {
+      if (!isDrawing) return;
+      isDrawing = false;
+      if (currentStrokePoints.length < 2) return;
+
+      const strokePayload = {
+        color: state.brushColor,
+        size: state.brushSize,
+        points: currentStrokePoints,
+        authorId: state.userId,
+        createdAt: Date.now()
+      };
+
+      if (state.isFirebaseReady && db && state.userId) {
+        const strokesCol = collection(db, 'artifacts', appId, 'public', 'data', `room_${state.roomCode}_strokes`);
+        await addDoc(strokesCol, strokePayload);
+      } else {
+        localDemoData.strokes.push(strokePayload);
+        redrawAllStrokes(localDemoData.strokes);
+      }
+      currentStrokePoints = [];
+    }
+
+    canvas.addEventListener('mousedown', startDrawing);
+    canvas.addEventListener('mousemove', moveDrawing);
+    window.addEventListener('mouseup', endDrawing);
+
+    canvas.addEventListener('touchstart', startDrawing, { passive: false });
+    canvas.addEventListener('touchmove', moveDrawing, { passive: false });
+    window.addEventListener('touchend', endDrawing);
+
+    document.querySelectorAll('.brush-color').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.brush-color').forEach(b => b.classList.remove('ring-2', 'ring-offset-1', 'ring-indigo-500'));
+        btn.classList.add('ring-2', 'ring-offset-1', 'ring-indigo-500');
+        state.brushColor = btn.dataset.stroke;
+      });
+    });
+
+    document.getElementById('brushSizeInput').addEventListener('input', (e) => {
+      state.brushSize = parseInt(e.target.value, 10);
+    });
+
+    document.getElementById('clearCanvasBtn').addEventListener('click', async () => {
+      if (state.isFirebaseReady && db && state.userId) {
+        const strokesCol = collection(db, 'artifacts', appId, 'public', 'data', `room_${state.roomCode}_strokes`);
+        const snap = await getDocs(strokesCol);
+        const deletions = [];
+        snap.forEach(docSnap => deletions.push(deleteDoc(docSnap.ref)));
+        await Promise.all(deletions);
+      } else {
+        localDemoData.strokes = [];
+        redrawAllStrokes([]);
+      }
+      showToast('Whiteboard cleared for everyone.', 'info');
+    });
+
+    // ---------------------------------------------------------
+    // 10. Workspace Tabs, Invite Modal & Video Huddle Controls
+    // ---------------------------------------------------------
+    const tabIdeasBtn = document.getElementById('tabIdeasBtn');
+    const tabBoardBtn = document.getElementById('tabBoardBtn');
+    const ideasView = document.getElementById('ideasView');
+    const boardView = document.getElementById('boardView');
+
+    tabIdeasBtn.addEventListener('click', () => {
+      ideasView.classList.remove('hidden');
+      boardView.classList.add('hidden');
+      tabIdeasBtn.className = 'px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold flex items-center gap-2 transition shadow-xs';
+      tabBoardBtn.className = 'px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 text-sm font-semibold flex items-center gap-2 transition';
+    });
+
+    tabBoardBtn.addEventListener('click', () => {
+      boardView.classList.remove('hidden');
+      ideasView.classList.add('hidden');
+      tabBoardBtn.className = 'px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold flex items-center gap-2 transition shadow-xs';
+      tabIdeasBtn.className = 'px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 text-sm font-semibold flex items-center gap-2 transition';
+      resizeCanvas();
+    });
+
+    // Invite Modal Handlers
+    const inviteModal = document.getElementById('inviteModal');
+    const openInvite = () => {
+      document.getElementById('shareLinkInput').value = buildShareableRoomUrl(state.roomCode);
+      inviteModal.classList.remove('hidden');
+    };
+    document.getElementById('inviteBtn').addEventListener('click', openInvite);
+    document.getElementById('sidebarInviteBtn').addEventListener('click', openInvite);
+    document.getElementById('closeInviteModal').addEventListener('click', () => inviteModal.classList.add('hidden'));
+
+    document.getElementById('switchRoomBtn').addEventListener('click', () => {
+      inviteModal.classList.add('hidden');
+      document.getElementById('joinModal').classList.remove('hidden');
+    });
+
+    // Copy Invite Link using document.execCommand('copy') for reliable iframe & browser support
+    document.getElementById('copyLinkBtn').addEventListener('click', () => {
+      const shareInput = document.getElementById('shareLinkInput');
+      shareInput.select();
+      shareInput.setSelectionRange(0, 99999);
+      try {
+        document.execCommand('copy');
+        showToast('Invite link copied! Share it with your friends.', 'success');
+      } catch (err) {
+        showToast('Select the link and press Ctrl+C to copy.', 'warning');
+      }
+    });
+
+    // Live Video Huddle Toggle (Embeds Jitsi Meet room matching the room code)
+    const videoSection = document.getElementById('videoHuddleSection');
+    const jitsiContainer = document.getElementById('jitsiContainer');
+
+    document.getElementById('toggleCallBtn').addEventListener('click', () => {
+      if (videoSection.classList.contains('hidden')) {
+        videoSection.classList.remove('hidden');
+        const safeRoom = `IdeaSyncLive_${state.roomCode.replace(/[^a-zA-Z0-9]/g, '')}`;
+        jitsiContainer.innerHTML = `
+          <iframe
+            src="https://meet.jit.si/${safeRoom}#userInfo.displayName=%22${encodeURIComponent(state.userName)}%22"
+            allow="camera; microphone; fullscreen; display-capture"
+            class="w-full h-full border-0"
+          ></iframe>
+        `;
+      } else {
+        videoSection.classList.add('hidden');
+        jitsiContainer.innerHTML = '';
+      }
+    });
+
+    document.getElementById('closeCallBtn').addEventListener('click', () => {
+      videoSection.classList.add('hidden');
+      jitsiContainer.innerHTML = '';
+    });
+
+    // Helper to prevent XSS in user-generated notes & messages
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+  </script>
+</body>
+</html>ṇ
